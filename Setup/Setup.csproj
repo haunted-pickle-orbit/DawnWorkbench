@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <AssemblyName>Setup</AssemblyName>
+    <AssemblyTitle>栖光工作台安装程序</AssemblyTitle>
+    <Version>1.0.0</Version>
+    <DebugType>none</DebugType>
+    <ApplicationIcon Condition="Exists('../Dawn/Assets/Dawn.ico')">../Dawn/Assets/Dawn.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="payload.zip" LogicalName="Dawn.Payload" />
+    <Resource Include="../Dawn/Assets/Dawn.ico" Link="Dawn.ico" Condition="Exists('../Dawn/Assets/Dawn.ico')" />
+  </ItemGroup>
+</Project>
