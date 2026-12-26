@@ -1,0 +1,33 @@
+name: "报告问题 / Bug report"
+description: "描述遇到的问题和重现步骤。Describe the problem and how to reproduce it."
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里的内容会公开。请隐去用户名、文件路径和通知，勿上传个人存档或备份。
+        Reports are public. Redact names, paths and notifications. Keep your settings and backups private.
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: "出现了什么问题？ / What went wrong?"
+      description: "请说明预期和实际结果。Describe what you expected and what happened."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "重现步骤 / Steps to reproduce"
+      placeholder: |
+        1. 切换布局 / Switch layouts
+        2. 断开外接屏幕 / Disconnect a monitor
+        3. …
+  - type: input
+    id: environment
+    attributes:
+      label: "系统和工作台版本 / Windows and app versions"
+      placeholder: "Windows 11 24H2 · DawnWorkbench v1.0.0 · Dawn.exe"
+  - type: input
+    id: monitors
+    attributes:
+      label: "分辨率和缩放比例 / Display resolutions and scaling"
+      placeholder: "2560 × 1600 (150%) + 1920 × 1080 (100%)"

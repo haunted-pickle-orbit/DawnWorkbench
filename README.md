@@ -1,12 +1,51 @@
 # 栖光工作台 · DawnWorkbench
 
-一个为 Windows 11 编写的中文桌面工作台。把日程、待办和专注时钟放在左边，常用目录、项目和系统状态放在右边，中央留给风景。基于 C#、WPF 和 Win32。
+**简体中文** · [English](README.en.md)
 
-![工作台运行预览](docs/desktop.jpg)
+按下 `Win + D`，左边看下一节课和今天的待办，右边打开项目和常用目录。中间留给壁纸。
 
-## 开始使用
+**[下载免安装版 Dawn.exe](https://github.com/haunted-pickle-orbit/DawnWorkbench/releases/download/v1.0.0/Dawn.exe)**　·　**[下载安装版 Setup.exe](https://github.com/haunted-pickle-orbit/DawnWorkbench/releases/download/v1.0.0/Setup.exe)**　·　[版本说明](https://github.com/haunted-pickle-orbit/DawnWorkbench/releases/tag/v1.0.0)　·　[SHA-256](docs/SHA256SUMS.txt)
 
-需要 Windows 11 x64 和 [.NET 10 桌面运行时](https://dotnet.microsoft.com/download/dotnet/10.0)。从源码构建时安装 .NET 10 SDK，在 PowerShell 7 中执行以下命令。
+Windows 11 x64　·　[.NET 10 桌面运行时 x64](https://dotnet.microsoft.com/download/dotnet/10.0)　·　简体中文界面　·　v1.0.0
+
+![栖光工作台 15 秒演示。鼠标滑过 Dock，勾选待办，开始专注，拖动番茄钟，再切换到极简布局。](docs/demo.gif)
+
+15 秒看完一次桌面操作。演示由 WPF 界面逐帧渲染，课程、待办与项目使用独立示例数据。[查看高清静态图](docs/desktop.jpg)
+
+## 第一次使用
+
+1. 确认电脑已安装 **.NET 10 Desktop Runtime** 的 Windows x64 版本。下载上面两个程序中的一个即可。
+2. 想先试试，直接运行 `Dawn.exe`。想从开始菜单启动，运行 `Setup.exe` 并选择「安装到本机」。安装包未签名，也可以[从源码构建](#从源码构建)。
+3. 把一个文件夹拖到右侧「常用文件夹」。栖光只保存路径，移除快捷方式也会保留原文件夹。
+4. 在左上角切换「学习 / 科研 / 编程 / 极简」。点铅笔拖动卡片，拉右下角缩放，再点「完成布局」。点齿轮可更换壁纸、主题和玻璃效果。
+
+**想看原来的桌面？** 按 `Ctrl + Alt + D` 临时切换。点底部「返回工作台」、双击托盘图标或重新打开栖光，都能回来。要完全退出，右键托盘图标，选「退出并恢复原桌面」。
+
+## 日常操作
+
+| 想做什么 | 怎么做 |
+| --- | --- |
+| 找到文件 | 按 `Ctrl + Alt + E` 或点 Dock 蓝色文件夹，打开栖光文件窗口。`Win + E` 仍打开 Windows 资源管理器。 |
+| 快速搜索 | 按 `Alt + 空格` 搜索应用、常用目录下的文件和浏览器书签，也能算算式。用 ↑ ↓ 选择，回车打开。可选接入 Everything 的 `es.exe`。 |
+| 安排一天 | 添加重复课程和提醒，拖动待办调整顺序。开始番茄钟后可回看每天的专注时间，也能给考试设置倒计时。 |
+| 继续项目 | 给项目关联本地目录，查看 Git 分支和最近提交，打开 VS Code 或终端。进度按完成任务计算，也能手动设置。没有依据时显示「未设置」。 |
+| 切换应用 | 将应用固定到 Dock，拖动排序。鼠标靠近时图标放大，点击可以切回已运行的窗口。 |
+| 查看系统状态 | 查看资源曲线，控制支持 Windows 媒体会话的播放器。NVIDIA 显存和温度取决于驱动，读不到时显示不可用。 |
+
+若搜索快捷键被其他程序占用，可点顶栏放大镜。栖光使用 C#、WPF 和 Win32 挂接到桌面，保留 Windows 任务栏和资源管理器，默认不开机自启。
+
+## 数据、卸载与反馈
+
+- **本地存储**　两个版本共用 `%LOCALAPPDATA%\DawnWorkbench`。在设置的「数据与备份」中导入或导出 JSON。备份含路径、日程等个人信息，不包含文件夹里的实际文件。
+- **联网范围**　天气默认关闭。查找城市时向 [Open-Meteo](https://open-meteo.com/) 发送搜索词，选择后用城市坐标请求天气。打开网址和网页搜索使用系统浏览器。
+- **卸载**　退出后，在 Windows「设置 → 应用 → 安装的应用」中卸载。免安装版只需移除程序文件。两种方式都会保留本地数据。
+- **兼容性**　Windows 更新可能改变 Explorer 的窗口结构。多屏、不同缩放比例及长时间运行仍需更多验证。[报告问题](https://github.com/haunted-pickle-orbit/DawnWorkbench/issues/new?template=bug.yml)时，请注明系统版本、屏幕缩放和重现步骤，隐去个人信息。
+
+如果栖光让你更快回到手头的任务，欢迎点右上角的 **Star** 收藏，或[告诉我你最常用的布局](https://github.com/haunted-pickle-orbit/DawnWorkbench/issues/new)。
+
+## 从源码构建
+
+在 Windows 上安装 .NET 10 SDK，用 PowerShell 7 执行以下命令。首次构建会从 NuGet 获取依赖。
 
 ```powershell
 git clone https://github.com/haunted-pickle-orbit/DawnWorkbench.git
@@ -15,32 +54,8 @@ cd DawnWorkbench
 ./dist/Dawn.exe
 ```
 
-也可以用生成的 `dist/Setup.exe` 安装到当前账户。安装包未签名。应用不替换 Windows Shell，不设置开机自启。首次启动会读取本机的系统目录和已安装应用，项目由你自行添加。
-
-## 日常操作
-
-| 想做的事 | 操作 |
-| --- | --- |
-| 显示工作台 | 按 `Win + D` 显示桌面。已有实例时，重新打开程序可唤回工作台。 |
-| 临时查看 Windows 桌面 | 按 `Ctrl + Alt + D`，点底部「返回工作台」即可回来。 |
-| 浏览文件 | 点击 Dock 的蓝色文件夹或按 `Ctrl + Alt + E`。系统资源管理器仍使用 `Win + E`。 |
-| 搜索应用、文件或书签 | 按 `Alt + 空格`。若热键被占用，点击顶栏放大镜。 |
-| 换布局和壁纸 | 左上角切换学习、科研、编程和极简模式。点击铅笔调整组件位置和大小，齿轮里可选本地照片。 |
-| 回到原桌面 | 从托盘菜单退出工作台。已安装版本可在 Windows 的「安装的应用」中卸载。 |
-
-## 功能
-
-- **日程和专注**　重复日程、课程提醒、任务排序、延期、番茄钟历史和倒计时。
-- **项目与文件**　文件夹映射、项目任务进度、本地 Git 元数据、VS Code 和终端入口。未录入任务时不会生成虚构进度。
-- **性能与媒体**　系统曲线、可用的 NVIDIA 温度及显存、Windows 媒体会话和音量。硬件或播放器未提供的数据会标记为不可用。
-- **Dock**　固定和排序应用、窗口切换、按鼠标距离平滑放大。动画停止时移除逐帧回调，窗口遮挡桌面时降低采样频率。
-
-## 数据与兼容性
-
-布局、目录映射和任务保存在本机的 `%LOCALAPPDATA%\DawnWorkbench` 中。设置中心可以导入或导出 JSON。导出的数据可能含私人路径和日程，请勿提交到仓库。天气默认关闭，主动选择城市时才会向 [Open-Meteo](https://open-meteo.com/) 请求天气。网页搜索和打开网址使用系统浏览器。
-
-工作台依赖 Explorer 的桌面窗口结构，Windows 更新可能影响挂接。多显示器和长时间运行仍需在更多设备上验证。详见[构建和测试](docs/testing.md)。
+[构建细节、测试方法与源码导航](docs/testing.md)
 
 ## 摄影作品
 
-内置实拍壁纸为 Handy Wicaksono 的[优胜美地半圆顶](https://unsplash.com/photos/half-dome-in-yosemite-national-park--c6fD6meQzU) 和 Ian Liberry 的[湖面晚霞](https://unsplash.com/photos/reflection-of-trees-on-body-of-water-BmJsm994-ps)，按 [Unsplash License](https://unsplash.com/license) 使用。
+内置壁纸为 Handy Wicaksono 的[优胜美地半圆顶](https://unsplash.com/photos/half-dome-in-yosemite-national-park--c6fD6meQzU)和 Ian Liberry 的[湖面晚霞](https://unsplash.com/photos/reflection-of-trees-on-body-of-water-BmJsm994-ps)，按 [Unsplash License](https://unsplash.com/license) 使用。
