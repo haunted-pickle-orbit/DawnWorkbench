@@ -11,7 +11,10 @@ namespace Dawn;
 internal sealed record DawnReadings
 {
     public double? Cpu, CpuTemp, Gpu, GpuTemp, Rx, Tx;
-    public string CpuName = "", GpuName = "";
+    public bool GpuFromWindows;
+    public string GpuInfo => Gpu is null ? "暂时没有有效的独显占用率读数" :
+        GpuFromWindows ? "Windows · 这张独显最忙的引擎" : "NVIDIA NVML · 独显占用率";
+    public string CpuName = "", GpuName = "", CpuTemperatureInfo = "";
     public string NetworkType = "不可用";
     public (ulong Used, ulong Total)? Ram, Vram;
     public List<(string Name, ulong Used, ulong Total)> Drives = new();
@@ -32,10 +35,9 @@ internal sealed class DawnSensors : IDisposable
     ulong lastIdle, lastTotal;
     readonly Dictionary<string, (long Rx, long Tx)> links = new();
     long networkTime;
-    long nextDiskRead, nextSensorRead;
+    long nextDiskRead;
     List<(string Name, ulong Used, ulong Total)> disks = new();
     string? cpuName;
-    double? cpuTemp;
     readonly Nvidia nvidia = new();
     bool disposed;
 
@@ -62,12 +64,9 @@ internal sealed class DawnSensors : IDisposable
                 value.CpuName = cpuName;
             }
             catch { cpuName = ""; }
-            if (Environment.TickCount64 >= nextSensorRead)
-            {
-                cpuTemp = ReadCpuSensor();
-                nextSensorRead = Environment.TickCount64 + (cpuTemp.HasValue ? 2500 : 30000);
-            }
-            value.CpuTemp = cpuTemp;
+            var temperature = CpuTemperature.Snapshot();
+            value.CpuTemp = temperature.Available ? temperature.Degrees : null;
+            value.CpuTemperatureInfo = temperature.Available ? temperature.Description : CpuTemperature.Reason;
             if (Environment.TickCount64 >= nextDiskRead)
             {
                 var drives = new List<(string Name, ulong Used, ulong Total)>();
@@ -99,7 +98,7 @@ internal sealed class DawnSensors : IDisposable
 
     // Only use explicitly named CPU package sensors. An ACPI thermal zone is
     // often the motherboard or chassis, and is not a CPU core measurement.
-    static double? ReadCpuSensor()
+    internal static double? ReadHwInfo()
     {
         try
         {
@@ -172,6 +171,27 @@ internal sealed class DawnSensors : IDisposable
         }
     }
 
+    // Standalone check for intermittent driver failures. Never opens the desktop.
+    internal static int CheckGpu()
+    {
+        using var gpu = new Nvidia();
+        int native = 0, windows = 0, missing = 0;
+        for (int i = 0; i < 60; i++)
+        {
+            var sample = new DawnReadings();
+            gpu.Read(sample);
+            if (sample.Gpu == null) missing++;
+            else if (sample.GpuFromWindows) windows++;
+            else native++;
+            if (i == 0) Console.WriteLine($"Adapter {sample.GpuName} {gpu.AdapterKey}");
+            var usage = sample.Gpu is double value ? value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "-";
+            Console.WriteLine($"{i} NVML={gpu.LastStatus} source={(sample.Gpu == null ? "none" : sample.GpuFromWindows ? "Windows" : "NVML")} usage={usage} temp={sample.GpuTemp} memory={sample.Vram?.Used}");
+            if (i < 59) System.Threading.Thread.Sleep(1000);
+        }
+        Console.WriteLine($"NVML: {native}, Windows: {windows}, missing: {missing}");
+        return missing == 0 ? 0 : 4;
+    }
+
     // Windows NVIDIA drivers install NVML in System32. Resolve only that
     // copy, never a DLL in the current working directory.
     sealed class Nvidia : IDisposable
@@ -191,12 +211,15 @@ internal sealed class DawnSensors : IDisposable
         ReadTemp? temperature;
         string name = "";
         long retry;
+        readonly WindowsGpuMeter windows = new();
+        internal string AdapterKey => windows.AdapterKey;
+        internal int? LastStatus { get; private set; }
+        int failures;
         T? Bind<T>(string symbol) where T : Delegate =>
             NativeLibrary.TryGetExport(dll, symbol, out var address) ? Marshal.GetDelegateForFunctionPointer<T>(address) : null;
 
         bool Connect()
         {
-            retry = Environment.TickCount64 + 60000;
             if (!NativeLibrary.TryLoad(Path.Combine(Environment.SystemDirectory, "nvml.dll"), out dll)) return false;
             var close = Bind<Lifecycle>("nvmlShutdown");
             var device = Bind<Device>("nvmlDeviceGetHandleByIndex_v2");
@@ -213,34 +236,51 @@ internal sealed class DawnSensors : IDisposable
 
         internal void Read(DawnReadings result)
         {
+            LastStatus = null;
             try
             {
                 if (handle == 0)
                 {
                     if (Environment.TickCount64 < retry) return;
-                    if (!Connect()) { Dispose(); return; }
+                    if (!Connect()) { Reconnect(); return; }
                 }
                 result.GpuName = name;
-                if (utilization != null && utilization(handle, out var activity) == 0 && activity.Gpu <= 100)
-                    result.Gpu = activity.Gpu;
+                if (utilization != null)
+                {
+                    LastStatus = utilization(handle, out var activity);
+                    if (LastStatus == 0 && activity.Gpu <= 100) result.Gpu = activity.Gpu;
+                }
                 if (temperature != null && temperature(handle, 0, out var temp) == 0 && temp is > 0 and < 150)
                     result.GpuTemp = temp;
                 if (memory != null && memory(handle, out var mem) == 0 && mem.Total > 0 && mem.Used <= mem.Total)
                     result.Vram = (mem.Used, mem.Total);
-                if (result.Gpu == null && result.GpuTemp == null && result.Vram == null)
+                bool disconnected = result.Gpu == null && result.GpuTemp == null && result.Vram == null;
+                if (windows.Read(name, result.Gpu == null) is double engine)
                 {
-                    Dispose();
-                    retry = Environment.TickCount64 + 30000;
+                    result.Gpu = engine;
+                    result.GpuFromWindows = true;
                 }
+                if (disconnected) Reconnect();
+                else failures = 0;
             }
-            catch { Dispose(); retry = Environment.TickCount64 + 60000; }
+            catch { Reconnect(); }
+        }
+
+        void Reconnect()
+        {
+            Dispose();
+            retry = Environment.TickCount64 + Math.Min(60000, 1000 << Math.Min(6, failures++));
         }
 
         public void Dispose()
         {
+            windows.Dispose();
             shutdown?.Invoke();
             if (dll != 0) NativeLibrary.Free(dll);
             shutdown = null;
+            utilization = null;
+            memory = null;
+            temperature = null;
             dll = handle = 0;
             name = "";
         }

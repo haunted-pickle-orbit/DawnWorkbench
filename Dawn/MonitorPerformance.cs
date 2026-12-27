@@ -85,7 +85,7 @@ partial class Board
         };
     }
     string CpuText => Usage(monitorValues.Cpu);
-    string GpuText => Usage(monitorValues.Gpu);
+    string GpuText => monitorValues.Gpu.HasValue ? Usage(monitorValues.Gpu) : "—";
     string RamText => Usage(UsedRate(monitorValues.Ram));
     string MonitorSummary => $"CPU {CpuText} {Degrees(monitorValues.CpuTemp)}, GPU {monitorValues.GpuName} {GpuText} {Degrees(monitorValues.GpuTemp)}, " +
         $"VRAM {Capacity(monitorValues.Vram)}, RAM {Capacity(monitorValues.Ram)}, drives {Capacity(AllDisks(monitorValues))}, " +
@@ -158,6 +158,18 @@ partial class Board
             throw new InvalidOperationException("性能采样超出有效范围");
         AcceptMonitor(first);
         AcceptMonitor(next);
+        var engines = new Dictionary<(int,int),double>();
+        const string key = "_luid_0x00000000_0x0000b111_phys_";
+        WindowsGpuMeter.Add(engines, key, "pid_1_luid_0x00000000_0x0000a111_phys_0_eng_0_engtype_3D", 93);
+        WindowsGpuMeter.Add(engines, key, "pid_1"+key+"0_eng_0_engtype_3D", double.NaN);
+        if (engines.Count != 0) throw new Exception("误用了其他显卡或无效数据");
+        WindowsGpuMeter.Add(engines, key, "pid_1"+key+"0_eng_0_engtype_3D", 0);
+        if (engines.Count != 1 || engines[(0,0)] != 0) throw new Exception("独显空闲值应为零");
+        WindowsGpuMeter.Add(engines, key, "pid_2"+key+"0_eng_0_engtype_3D", 22);
+        WindowsGpuMeter.Add(engines, key, "pid_3"+key+"0_eng_0_engtype_3D", 16);
+        WindowsGpuMeter.Add(engines, key, "pid_4"+key+"0_eng_1_engtype_copy", 30);
+        if (engines.Count != 2 || engines.Values.Max() != 38) throw new Exception("显卡引擎计算异常");
+        Log("GPU engine selection OK · " + next.GpuInfo);
         var cards = new[] { (PerformanceCard(), 145), (MediaCard(), 115) };
         foreach (var (card, h) in cards)
         {
@@ -167,12 +179,14 @@ partial class Board
                 throw new InvalidOperationException("性能或媒体组件尺寸超限");
         }
         Log(MonitorSummary);
+        Log("CPU 温度来源 · " + next.CpuTemperatureInfo);
     }
 
     static readonly (string Name, string DarkInk, string LightInk, Func<DawnReadings, double?> Read,
         Func<DawnReadings, string> Detail)[] MonitorRows =
     [
-        ("CPU", "#83EBD2", "#117664", x => x.Cpu, x => "温度  " + Degrees(x.CpuTemp)),
+        ("CPU", "#83EBD2", "#117664", x => x.Cpu, x => x.CpuTemp.HasValue ? "温度  " + Degrees(x.CpuTemp) :
+            CpuTemperature.ReaderActive ? "测温连接中" : "温度  未连接"),
         ("GPU", "#CEADFF", "#6947A0", x => x.Gpu, x => "温度  " + Degrees(x.GpuTemp)),
         ("内存", "#94C6FF", "#245F9C", x => UsedRate(x.Ram), x => Capacity(x.Ram)),
         ("显存", "#E7ADDD", "#9C3D88", x => UsedRate(x.Vram), x => Capacity(x.Vram)),
@@ -206,6 +220,10 @@ partial class Board
             number.TextAlignment = TextAlignment.Right;
             number.Width = network ? 0 : 58;
             var note = Txt("", 12, Muted);
+            if (row.Name == "CPU")
+            {
+                note.MouseLeftButtonUp += (_, e) => { e.Handled = true; OpenPerformance(); };
+            }
             note.Width = network ? 180 : 122;
             note.TextAlignment = TextAlignment.Right;
             var cells = Row(name, spark, number, note);
@@ -215,8 +233,19 @@ partial class Board
             callbacks.Add(() =>
             {
                 spark.Update(monitorSamples.Select(row.Read), network);
-                if (!network) number.Text = Usage(row.Read(monitorValues));
+                if (!network) number.Text = row.Name == "GPU" ? GpuText : Usage(row.Read(monitorValues));
+                if (row.Name == "GPU") number.ToolTip = monitorValues.GpuInfo;
                 note.Text = row.Detail(monitorValues);
+                if (row.Name == "CPU")
+                {
+                    note.ToolTip = monitorValues.CpuTemp.HasValue ? monitorValues.CpuTemperatureInfo : "点击查看 CPU 测温选项";
+                    if (!monitorValues.CpuTemp.HasValue && !CpuTemperature.ReaderActive)
+                    {
+                        note.Text = "启用测温  ›";
+                        note.Foreground = Accent;
+                        return;
+                    }
+                }
                 if ((row.Name == "CPU" && monitorValues.CpuTemp >= 90) || (row.Name == "GPU" && monitorValues.GpuTemp >= 85))
                     note.Foreground = Paint(Dark ? "#FFBD92" : "#9D3C10");
                 else note.Foreground = Muted;
@@ -234,6 +263,18 @@ partial class Board
         var stamp = Txt("", 12, Muted);
         stamp.Margin = new Thickness(0, 0, 0, 8);
         page.Children.Add(stamp);
+        var status = Txt("", 12, Muted);
+        status.TextWrapping = TextWrapping.Wrap;
+        status.Width = 335;
+        var enable = Btn("启用 CPU 测温", () => {
+            CpuTemperature.Enable();
+            syncPerformanceDetail?.Invoke();
+        }, "请求 Windows 授权，仅为本次会话启用只读测温助手");
+        enable.Background = Paint(Dark ? "#254D49" : "#CFECE4");
+        enable.Foreground = Paint(Dark ? "#A6F3DC" : "#0D5346");
+        var temperatureRow = Row(status, enable);
+        temperatureRow.Margin = new Thickness(0, 0, 0, 12);
+        page.Children.Add(temperatureRow);
         var refresh = new List<Action>();
         foreach (var row in MonitorRows)
         {
@@ -267,25 +308,33 @@ partial class Board
                 };
                 title.Text = row.Name + "    " + desc;
                 title.ToolTip = title.Text;
-                value.Text = (network ? "" : Usage(row.Read(m)) + "    ") + row.Detail(m);
+                value.Text = (network ? "" : (row.Name == "GPU" ? GpuText : Usage(row.Read(m))) + "    ") + row.Detail(m);
+                if (row.Name == "GPU") value.ToolTip = m.GpuInfo;
             });
         }
         var disks = Txt("", 12.5, Muted);
         disks.TextWrapping = TextWrapping.Wrap;
         disks.Margin = new Thickness(0, 0, 0, 8);
         page.Children.Add(disks);
-        var hint = Txt("温度仅显示可读取的硬件传感器数据。显卡数据来自 NVIDIA NVML，CPU 温度可由 HWiNFO64 的传感器小工具提供。", 12, Muted);
+        var hint = Txt("鼠标悬停在 GPU 百分比上可查看占用率来源。温度和显存来自 NVIDIA 驱动。", 12, Muted);
         hint.TextWrapping = TextWrapping.Wrap;
         page.Children.Add(hint);
         syncPerformanceDetail = () =>
         {
+            bool ready = monitorValues.CpuTemp.HasValue;
+            bool active = CpuTemperature.ReaderActive;
+            status.Text = ready ? "CPU 温度来源 · " + monitorValues.CpuTemperatureInfo : CpuTemperature.Reason;
+            enable.Visibility = ready || active ? Visibility.Collapsed : Visibility.Visible;
+            status.Width = ready || active ? 470 : 335;
             stamp.Text = $"最近 {monitorSamples.Count} 次采样    ·    网络曲线按峰值缩放    ·    {DateTime.Now:HH:mm:ss}";
             foreach (var action in refresh) action();
             disks.Text = string.Join("      ", monitorValues.Drives.Select(d => d.Name + "  " + Capacity((d.Used, d.Total))));
         };
         syncPerformanceDetail();
-        var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = page };
-        performanceWindow = Dialog("系统性能", 560, Math.Min(660, SystemParameters.WorkArea.Height - 32), scroll);
+        performanceWindow = Dialog("系统性能", 560, Math.Min(690, SystemParameters.WorkArea.Height - 32), page);
+        if (Testing) { performanceWindow.Left = -26000; performanceWindow.Top = -26000;
+            performanceWindow.WindowStartupLocation = WindowStartupLocation.Manual; performanceWindow.ShowInTaskbar = false;
+            performanceWindow.ShowActivated = false; }
         performanceWindow.Closed += (_, _) => { syncPerformanceDetail = null; performanceWindow = null; };
         performanceWindow.Show();
     }

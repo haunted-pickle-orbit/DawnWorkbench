@@ -113,6 +113,7 @@ static class AppHost
     }
     public static void Exit(){
         if(Stopping)return; Stopping=true;
+        CpuTemperature.Stop();
         listener?.Unregister(null);bringBack?.Dispose();
         Save();if(tray!=null){tray.Visible=false;tray.Dispose();}
         if(msg!=null){Native.UnregisterHotKey(msg.Handle,10);Native.UnregisterHotKey(msg.Handle,11);Native.UnregisterHotKey(msg.Handle,12);msg.Dispose();msg=null;}
@@ -156,6 +157,9 @@ static class AppHost
         tray.DoubleClick+=(_,_)=>ReturnHome();
     }
     [STAThread] static int Main(string[] args){
+        if(args is ["--cpu-reader", var key, var parent]) return CpuTemperature.RunReader(key, parent);
+        if(args is ["--cpu-check"]) return CpuTemperature.Check();
+        if(args is ["--gpu-check"]) return DawnSensors.CheckGpu();
         CultureInfo.CurrentCulture=CultureInfo.CurrentUICulture=new("zh-CN");
         Benchmark=args.Contains("--measure");Probe=Benchmark||args.Contains("--probe"); Test=Probe||args.Contains("--test");
         if(Test)Data=Path.Combine(AppContext.BaseDirectory,"test-data");
@@ -181,6 +185,7 @@ static class AppHost
             app.Dispatcher.BeginInvoke(new Action(()=>{
                 try{
                     Arrange();
+                    if(!Test && args is ["--enable-temperature"]) CpuTemperature.Enable();
                     if(!Test&&args is ["--browse",var folder]&&Path.IsPathFullyQualified(folder)&&!folder.StartsWith(@"\\")&&Directory.Exists(folder))
                         First?.OpenDirectory(folder);
                     if(!Test&&Model.Hotkey&&!KeyReady)Notify("Alt + 空格已被占用，可以点击状态栏的搜索图标。");

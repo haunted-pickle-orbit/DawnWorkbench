@@ -149,7 +149,7 @@ internal static class Package
         try
         {
             using var key=Registry.CurrentUser.CreateSubKey(RegPath);
-            key.SetValue("DisplayName",Name); key.SetValue("DisplayVersion","1.0.0");
+            key.SetValue("DisplayName",Name); key.SetValue("DisplayVersion","1.0.2");
             key.SetValue("DisplayIcon",Executable+",0"); key.SetValue("InstallLocation",Target);
             key.SetValue("UninstallString",Uninstall);
             key.SetValue("EstimatedSize",size,RegistryValueKind.DWord);

@@ -83,7 +83,7 @@ internal sealed class SetupWindow:Window
         }
         catch { }
         var brandingTitle=Text(Package.Name,19,"#FFFFFF",true);
-        var version=Text("Windows 11     /     1.0.0",12,"#C9CCDF");
+        var version=Text("Windows 11     /     1.0.2",12,"#C9CCDF");
         var brandText=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         brandText.Children.Add(brandingTitle); brandText.Children.Add(version); branding.Children.Add(brandText);
         branding.MouseLeftButtonDown+=(_,e)=>{if(e.ButtonState==MouseButtonState.Pressed)DragMove();};

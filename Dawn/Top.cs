@@ -87,7 +87,11 @@ partial class Board
             value.Width = 43;
             value.TextAlignment = TextAlignment.Center;
             var view = TopButton(Row(label, value), 76, "查看系统性能", OpenPerformance);
-            Info(name, 5, view, () => value.Text = read());
+            Info(name, 5, view, () =>
+            {
+                value.Text = read();
+                if (name == "GPU") view.ToolTip = monitorValues.GpuInfo + " · 查看系统性能";
+            });
         }
         Metric("CPU", () => CpuText);
         Metric("GPU", () => GpuText);

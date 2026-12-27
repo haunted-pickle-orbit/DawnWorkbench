@@ -169,6 +169,62 @@ partial class Board
         KeepP("folders");
         Notify($"已添加 {items.Count} 个文件夹快捷方式");
     }
+    // Overlay the thumb so an extra row never shifts the two folder columns.
+    static readonly ControlTemplate folderViewport = (ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollViewer">
+          <Grid Background="Transparent" ClipToBounds="True">
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
+                Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" Orientation="Vertical" HorizontalAlignment="Right"
+                Width="12" Margin="0,3,0,3" Opacity="0" Focusable="False"
+                Foreground="{TemplateBinding Foreground}" Maximum="{TemplateBinding ScrollableHeight}"
+                Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                ViewportSize="{TemplateBinding ViewportHeight}" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}">
+              <ScrollBar.Template>
+                <ControlTemplate TargetType="ScrollBar">
+                  <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                    <Track.Thumb>
+                      <Thumb Foreground="{TemplateBinding Foreground}" Cursor="Hand">
+                        <Thumb.Template>
+                          <ControlTemplate TargetType="Thumb">
+                            <Grid Background="Transparent">
+                              <Border x:Name="pill" Background="{TemplateBinding Foreground}" Width="4" CornerRadius="3" Opacity="0.38"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="pill" Property="Opacity" Value="0.72"/>
+                                <Setter TargetName="pill" Property="Width" Value="6"/>
+                              </Trigger>
+                              <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="pill" Property="Opacity" Value="0.9"/>
+                              </Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Thumb.Template>
+                      </Thumb>
+                    </Track.Thumb>
+                  </Track>
+                </ControlTemplate>
+              </ScrollBar.Template>
+            </ScrollBar>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Trigger.EnterActions>
+                <BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="PART_VerticalScrollBar" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12"/>
+                </Storyboard></BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <BeginStoryboard><Storyboard>
+                  <DoubleAnimation Storyboard.TargetName="PART_VerticalScrollBar" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22"/>
+                </Storyboard></BeginStoryboard>
+              </Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+        """);
     FrameworkElement FoldersCard()
     {
         var title=LinkP(Row(MidP(Glyph("\uE8B7",18)),PadP(Txt("常用文件夹",16,Fg,true),10)),FolderListP,"管理文件夹映射");
@@ -186,7 +242,10 @@ partial class Board
         }
         FrameworkElement grid=entries;
         if(entries.Children.Count==0)grid=PadP(MidP(LinkP(Col(MidP(BlueFolderP()),PadP(Txt("拖入或添加文件夹",13,Muted),0,8)),()=>FolderFormP(),"添加文件夹")),0,26);
-        var card=Col(LineP(title,right,31),PadP(ScrollP(148,grid),0,4));
+        var viewport=ScrollP(148,grid);
+        viewport.Template=folderViewport;
+        viewport.Foreground=Fg;
+        var card=Col(LineP(title,right,31),PadP(viewport,0,4));
         card.Width=290;card.Height=184;card.Background=Brushes.Transparent;
         BindFolderDropP(card,AddFoldersP);return card;
     }

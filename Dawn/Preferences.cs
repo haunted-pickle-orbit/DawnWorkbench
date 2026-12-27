@@ -109,7 +109,7 @@ partial class Board
                 })));
                 list.Add(section("恢复 Windows 桌面"));
                 list.Add(pair("退出栖光",Btn("退出并恢复",AppHost.Exit),"本地记录和工作台布局将保留"));
-                list.Add(Txt("栖光工作台   1.0     ·     默认不开机启动",13,Muted));
+                list.Add(Txt("栖光工作台   1.0.2     ·     默认不开机启动",13,Muted));
             }
         }
         main.Children.Add(nav);main.Children.Add(body);ShowPage();

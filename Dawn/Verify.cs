@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows.Media.Imaging;
+using System.Windows.Controls.Primitives;
 namespace Dawn;
 partial class Board
 {
@@ -58,6 +59,63 @@ partial class Board
             if(child is T elem)yield return elem;
             foreach(var deeper in Descendants<T>(child))yield return deeper;
         }
+    }
+    async Task VerifyFolderScroll()
+    {
+        var original = S.Folders;
+        try
+        {
+            ScrollViewer Show(int count)
+            {
+                S.Folders = new[] { "期末复习", "科研论文", "编程项目", "课程实验", "雅思" }
+                    .Take(count).Select(name => new Place { Name = name, Path = DataDir }).ToList();
+                Redraw("folders");
+                UpdateLayout();
+                return Descendants<ScrollViewer>(holders["folders"]).Single();
+            }
+            var shortList = Show(4);
+            double width = shortList.ViewportWidth;
+            if (shortList.ComputedVerticalScrollBarVisibility != Visibility.Collapsed)
+                throw new Exception("四个文件夹应当无需滚动");
+            var view = Show(5);
+            var bar = Descendants<ScrollBar>(view).Single();
+            var track = Descendants<Track>(bar).Single();
+            if (bar.Visibility != Visibility.Visible || bar.Opacity != 0 || track.Thumb.ActualHeight <= 0 ||
+                view.ScrollableHeight < 60 || width < 285 || Math.Abs(width-view.ViewportWidth) > .1)
+                throw new Exception($"文件夹滚动布局异常 {width}/{view.ViewportWidth} {view.ScrollableHeight} {track.Thumb.ActualHeight}");
+            view.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+                { RoutedEvent = UIElement.MouseWheelEvent });
+            await Task.Delay(100);
+            if (view.VerticalOffset <= 0) throw new Exception("文件夹滚轮没有响应");
+            view.ScrollToTop();
+            await Task.Delay(100);
+            if (view.VerticalOffset != 0) throw new Exception("文件夹无法回到顶部");
+            track.Thumb.RaiseEvent(new DragStartedEventArgs(0,0) { RoutedEvent=Thumb.DragStartedEvent });
+            track.Thumb.RaiseEvent(new DragDeltaEventArgs(0,20) { RoutedEvent=Thumb.DragDeltaEvent });
+            track.Thumb.RaiseEvent(new DragCompletedEventArgs(0,20,false) { RoutedEvent=Thumb.DragCompletedEvent });
+            await Task.Delay(100);
+            if (view.VerticalOffset <= 0 || Math.Abs(track.Value - view.VerticalOffset) > 1)
+                throw new Exception($"文件夹滑块没有同步 {view.VerticalOffset}/{track.Value}");
+            view.ScrollToBottom();
+            await Task.Delay(100);
+            if (Math.Abs(view.VerticalOffset - view.ScrollableHeight) > 1) throw new Exception("无法滚动到最后一排");
+            Log($"Folder scroll OK: width {width}, wheel, thumb and end {view.VerticalOffset}");
+            var pane = holders["folders"];
+            void Render(string name)
+            {
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(pane.ActualWidth*2), (int)Math.Ceiling(pane.ActualHeight*2), 192,192,PixelFormats.Pbgra32);
+                bitmap.Render(pane);
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(bitmap));
+                using var dest = File.Create(Path.Combine(DataDir, name+".png"));
+                png.Save(dest);
+            }
+            Render("folders");
+            bar.Opacity = 1;
+            await Task.Delay(100);
+            Render("folders-thumb");
+        }
+        finally { S.Folders=original; Redraw("folders"); }
     }
     async Task VerifyBrowser()
     {
@@ -143,6 +201,23 @@ partial class Board
             if(!AppHost.Probe)VerifyProjectDates();
             LauncherTest();Log("Launcher OK");
             MonitorTest();Log("Monitor OK");
+            if (!AppHost.Probe)
+            {
+                await CpuTemperature.CheckConnection();
+                OpenPerformance();
+                await Task.Delay(250);
+                var viewer = (FrameworkElement)performanceWindow!.Content;
+                ((ScrollViewer)viewer).Background = performanceWindow.Background;
+                viewer.UpdateLayout();
+                if (viewer.ActualWidth < 450 || viewer.ActualHeight < 300) throw new Exception("性能详情未正确布局");
+                var detail = new System.Windows.Media.Imaging.RenderTargetBitmap((int)viewer.ActualWidth, (int)viewer.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                detail.Render(viewer);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(detail));
+                using (var output = File.Create(Path.Combine(DataDir, "performance.png"))) encoder.Save(output);
+                performanceWindow.Close();
+                Log("Performance detail OK");
+            }
             Repaint();await Task.Delay(680);
             if(panes.Count!=8)throw new Exception("Expected 8 cards");
             foreach(var (key,p) in panes){
@@ -153,6 +228,7 @@ partial class Board
             Log("Geometry OK");
             if(!AppHost.Probe){
                 Snapshot("dark");
+                await VerifyFolderScroll();
                 await VerifyBrowser();
                 S.Theme=1;S.Wallpaper="@sunset";SwitchMode(1);await Task.Delay(530);Snapshot("light");
                 S.Wallpaper="";SwitchMode(2);await Task.Delay(430);Snapshot("code");

@@ -32,6 +32,16 @@ This 15-second sequence was rendered frame by frame from the WPF interface with 
 | Switch apps | Pin and reorder dock items. Icons grow as the pointer approaches. Click to switch to a running window. |
 | Check system activity | View resource graphs and control compatible Windows media sessions. NVIDIA temperature and VRAM readings depend on driver support. Missing readings are marked unavailable. |
 
+### Folders and GPU (source build 1.0.2)
+
+The folder card keeps its two columns when it overflows. Use the mouse wheel or drag the slim overlay thumb that appears on hover.
+
+The GPU meter uses NVIDIA NVML when available and the busiest Windows engine on the same, uniquely matched adapter when NVML utilization is missing. These metrics can differ. Hover over the percentage to check its source. A dash means no valid sample. Temperature and VRAM are independent.
+
+### CPU temperature
+
+The links above still point to 1.0.0. The new build tries LibreHardwareMonitor first, followed by supported Lenovo firmware interfaces and existing HWiNFO64 exports. Open **系统性能 → 启用 CPU 测温** to authorize a read-only helper for this session if needed. The dashboard stays unelevated. The helper exits with the dashboard. Some devices need PawnIO for LibreHardwareMonitor readings. No drivers are installed automatically. Hardware support varies. See [third-party notices](docs/third-party.md).
+
 If another app uses the search shortcut, click the magnifying glass in the top bar. DawnWorkbench uses C#, WPF and Win32 to attach to the desktop. It keeps Explorer and the taskbar in place and leaves startup disabled.
 
 ## Data, removal and feedback
